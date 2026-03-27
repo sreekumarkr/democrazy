@@ -1,6 +1,7 @@
 import asyncio
 import json
 import random
+import re
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -8,6 +9,49 @@ from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 
 from agents import AGENTS, AGENT_MAP, MODEL, generate_response, check_ollama
 from town import TownState
+
+# ── Free-form proposal helpers ───────────────────────────────────────────────
+_LAW_OPTIONS = {
+    "tax_rate":            ["low", "medium", "high"],
+    "curfew":              ["on", "off"],
+    "police_patrols":      ["on", "off"],
+    "free_speech":         ["on", "off"],
+    "public_spending":     ["low", "medium", "high"],
+    "business_regulation": ["loose", "medium", "strict"],
+}
+_BOOL_FIELDS = {"curfew", "police_patrols", "free_speech"}
+_PROPOSAL_OPTIONS = "\n".join(
+    f"  {k} = {' | '.join(v)}" for k, v in _LAW_OPTIONS.items()
+)
+
+
+def _parse_proposal(text: str) -> dict | None:
+    m = re.search(r'PROPOSE:\s*(\w+)\s*=\s*(\w+)', text, re.IGNORECASE)
+    if not m:
+        return None
+    field, raw = m.group(1).lower(), m.group(2).lower()
+    if field not in _LAW_OPTIONS:
+        return None
+    if field in _BOOL_FIELDS:
+        if raw in ("on", "true", "yes"):
+            value = True
+        elif raw in ("off", "false", "no"):
+            value = False
+        else:
+            return None
+    else:
+        if raw not in _LAW_OPTIONS[field]:
+            return None
+        value = raw
+    descriptions = {
+        "tax_rate":            f"Set tax rate to {value}",
+        "curfew":              f"{'Impose' if value else 'Lift'} the curfew",
+        "police_patrols":      f"{'Enable' if value else 'Disable'} police patrols",
+        "free_speech":         f"{'Restore' if value else 'Restrict'} free speech",
+        "public_spending":     f"Set public spending to {value}",
+        "business_regulation": f"Set business regulation to {value}",
+    }
+    return {"field": field, "value": value, "description": descriptions[field]}
 
 app = FastAPI(title="TownMind")
 
@@ -106,29 +150,39 @@ async def run_simulation():
                 for aid, r in reactions.items()
                 if aid != proposer["id"]
             )
-            proposal_text = await generate_response(
+            raw_proposal = await generate_response(
                 proposer,
                 (
                     f"Event: {event['description']}\n"
                     f"Current laws: {town.get_laws_summary()}\n"
-                    f"Proposed change: {event['proposed_change']['description']}\n"
                     f"Others said: {others_str}"
                 ),
-                f"Propose this in your own voice: '{event['proposed_change']['description']}'. 1-2 sentences."
+                (
+                    "Propose ONE law change that fits your character and this situation.\n"
+                    "Your FIRST line must be exactly: PROPOSE: field=value\n"
+                    f"Valid fields:\n{_PROPOSAL_OPTIONS}\n"
+                    "Then 1-2 sentences in your voice explaining why."
+                ),
             )
+
+            active_change = _parse_proposal(raw_proposal) or event["proposed_change"]
+            proposal_text = re.sub(
+                r'(?i)^PROPOSE:\s*\w+\s*=\s*\w+\s*\n?', '', raw_proposal
+            ).strip() or active_change["description"]
 
             await broadcast("proposal", {
                 "agent_id": proposer["id"],
                 "name": proposer["name"],
                 "color": proposer["color"],
                 "text": proposal_text,
-                "law_change": event["proposed_change"],
+                "law_change": active_change,
             })
             if not await checked_sleep(1.5):
                 break
 
             # ── PHASE: DEBATE ──────────────────────────────────────────────
             await broadcast("phase", {"phase": "debate", "label": "⚔️ DEBATE"})
+            debate_log: list[str] = []
 
             for agent in AGENTS:
                 if not is_running:
@@ -136,15 +190,26 @@ async def run_simulation():
                 if agent["id"] == proposer["id"]:
                     continue
                 await broadcast("typing", {"agent_id": agent["id"]})
+
+                prior = "\n".join(f"- {e}" for e in debate_log[-2:])
+                context = (
+                    f"Proposal by {proposer['name']}: {proposal_text}\n"
+                    f"What's being voted on: {active_change['description']}\n"
+                    f"Your reaction earlier: {reactions.get(agent['id'], '')}"
+                )
+                if prior:
+                    context += f"\nWhat others just argued:\n{prior}"
+
                 text = await generate_response(
                     agent,
+                    context,
                     (
-                        f"Proposal by {proposer['name']}: {proposal_text}\n"
-                        f"What's being voted on: {event['proposed_change']['description']}\n"
-                        f"Your reaction earlier: {reactions.get(agent['id'], '')}"
+                        f"As {agent['name']}, argue FOR or AGAINST this proposal. 1-2 sentences."
+                        + (" Respond directly to what was just said." if prior else "")
                     ),
-                    f"As {agent['name']}, argue FOR or AGAINST this proposal. 1-2 sentences."
                 )
+                debate_log.append(f"{agent['name']}: {text}")
+
                 await broadcast("speech", {
                     "agent_id": agent["id"],
                     "name": agent["name"],
@@ -160,7 +225,7 @@ async def run_simulation():
 
             # ── PHASE: VOTING ──────────────────────────────────────────────
             await broadcast("phase", {"phase": "voting", "label": "🗳️ VOTING"})
-            await broadcast("vote_start", {"proposal": event["proposed_change"]["description"]})
+            await broadcast("vote_start", {"proposal": active_change["description"]})
 
             votes: dict[str, str] = {}
             for agent in AGENTS:
@@ -170,7 +235,7 @@ async def run_simulation():
                 vote_text = await generate_response(
                     agent,
                     (
-                        f"Vote on: {event['proposed_change']['description']}\n"
+                        f"Vote on: {active_change['description']}\n"
                         f"Proposed by {proposer['name']}: {proposal_text}\n"
                         f"Your stance: {reactions.get(agent['id'], '')}"
                     ),
@@ -200,21 +265,21 @@ async def run_simulation():
             passed = yes_count > no_count
 
             if passed:
-                town.apply_law(event["proposed_change"])
-            town.update_stats(event, passed, event["proposed_change"])
+                town.apply_law(active_change)
+            town.update_stats(event, passed, active_change)
 
             await broadcast("vote_result", {
                 "passed": passed,
                 "yes": yes_count,
                 "no": no_count,
-                "proposal": event["proposed_change"]["description"],
-                "law_change": event["proposed_change"] if passed else None,
+                "proposal": active_change["description"],
+                "law_change": active_change if passed else None,
             })
 
             result_headline = (
-                f"✅ PASSED ({yes_count}–{no_count}): {event['proposed_change']['description']}"
+                f"✅ PASSED ({yes_count}–{no_count}): {active_change['description']}"
                 if passed else
-                f"❌ REJECTED ({yes_count}–{no_count}): {event['proposed_change']['description']}"
+                f"❌ REJECTED ({yes_count}–{no_count}): {active_change['description']}"
             )
             await broadcast("news", {"text": result_headline, "icon": "🗳️"})
             await broadcast("state", {"laws": town.laws, "stats": town.stats})
