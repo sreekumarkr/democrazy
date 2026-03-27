@@ -9,6 +9,41 @@ from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 from agents import AGENTS, AGENT_MAP, MODEL, generate_response, check_ollama
 from town import TownState
 
+
+def _with_memory(agent_id: str, context: str) -> str:
+    mem = town.get_memory_context(agent_id)
+    return f"{mem}\n\n{context}" if mem else context
+
+
+def _build_memory_entry(
+    agent_id: str,
+    votes: dict,
+    event: dict,
+    passed: bool,
+    stats_before: dict,
+    stats_after: dict,
+) -> str:
+    vote = votes.get(agent_id, "abstain").upper()
+    result = "PASSED" if passed else "REJECTED"
+
+    labels = {"crime": "Crime", "happiness": "Happiness", "budget": "Budget", "freedom": "Freedom"}
+    deltas = []
+    for key, label in labels.items():
+        d = stats_after[key] - stats_before[key]
+        if abs(d) >= 2:
+            deltas.append(f"{label}{'+' if d > 0 else ''}{d}")
+    stats_str = ", ".join(deltas) or "no major changes"
+
+    allies = [AGENT_MAP[a]["name"] for a, v in votes.items() if v == votes.get(agent_id) and a != agent_id and a in AGENT_MAP]
+    opponents = [AGENT_MAP[a]["name"] for a, v in votes.items() if v != votes.get(agent_id) and a != agent_id and a in AGENT_MAP]
+    social = (f" Agreed with: {', '.join(allies)}." if allies else "") + \
+             (f" Opposed by: {', '.join(opponents)}." if opponents else "")
+
+    return (
+        f"\"{event['headline']}\" — voted {vote} on '{event['proposed_change']['description']}' "
+        f"({result}). Stats: {stats_str}.{social}"
+    )
+
 app = FastAPI(title="TownMind")
 
 # ── Global state ────────────────────────────────────────────────────────────
@@ -72,11 +107,11 @@ async def run_simulation():
                 if not is_running:
                     break
                 await broadcast("typing", {"agent_id": agent["id"]})
-                context = (
+                context = _with_memory(agent["id"], (
                     f"Town event: {event['description']}\n"
                     f"Current laws: {town.get_laws_summary()}\n"
                     f"Town status: {town.get_stats_summary()}"
-                )
+                ))
                 text = await generate_response(
                     agent, context,
                     f"As {agent['name']}, react to this event in 1-2 sentences."
@@ -108,12 +143,12 @@ async def run_simulation():
             )
             proposal_text = await generate_response(
                 proposer,
-                (
+                _with_memory(proposer["id"], (
                     f"Event: {event['description']}\n"
                     f"Current laws: {town.get_laws_summary()}\n"
                     f"Proposed change: {event['proposed_change']['description']}\n"
                     f"Others said: {others_str}"
-                ),
+                )),
                 f"Propose this in your own voice: '{event['proposed_change']['description']}'. 1-2 sentences."
             )
 
@@ -138,11 +173,11 @@ async def run_simulation():
                 await broadcast("typing", {"agent_id": agent["id"]})
                 text = await generate_response(
                     agent,
-                    (
+                    _with_memory(agent["id"], (
                         f"Proposal by {proposer['name']}: {proposal_text}\n"
                         f"What's being voted on: {event['proposed_change']['description']}\n"
                         f"Your reaction earlier: {reactions.get(agent['id'], '')}"
-                    ),
+                    )),
                     f"As {agent['name']}, argue FOR or AGAINST this proposal. 1-2 sentences."
                 )
                 await broadcast("speech", {
@@ -169,11 +204,11 @@ async def run_simulation():
                 await broadcast("typing", {"agent_id": agent["id"]})
                 vote_text = await generate_response(
                     agent,
-                    (
+                    _with_memory(agent["id"], (
                         f"Vote on: {event['proposed_change']['description']}\n"
                         f"Proposed by {proposer['name']}: {proposal_text}\n"
                         f"Your stance: {reactions.get(agent['id'], '')}"
-                    ),
+                    )),
                     "Start your reply with YES or NO (all caps), then give one short reason."
                 )
                 # Parse vote robustly
@@ -199,9 +234,16 @@ async def run_simulation():
             no_count = len(votes) - yes_count
             passed = yes_count > no_count
 
+            stats_before = dict(town.stats)
             if passed:
                 town.apply_law(event["proposed_change"])
             town.update_stats(event, passed, event["proposed_change"])
+
+            for agent in AGENTS:
+                town.record_round(
+                    agent["id"],
+                    _build_memory_entry(agent["id"], votes, event, passed, stats_before, town.stats),
+                )
 
             await broadcast("vote_result", {
                 "passed": passed,
