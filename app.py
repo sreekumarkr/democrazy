@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 
-from agents import AGENTS, AGENT_MAP, MODEL, generate_response, check_ollama
+from agents import AGENTS, AGENT_MAP, MODEL, generate_response, stream_response, check_ollama
 from town import TownState
 
 app = FastAPI(title="TownMind")
@@ -26,6 +26,24 @@ async def broadcast(event_type: str, data: dict):
             q.put_nowait(msg)
         except asyncio.QueueFull:
             pass
+
+
+async def broadcast_stream(agent: dict, context: str, instruction: str, phase: str) -> str:
+    """Stream a response token-by-token via SSE. Returns the full text."""
+    await broadcast("speech_start", {
+        "agent_id": agent["id"],
+        "name": agent["name"],
+        "color": agent["color"],
+        "phase": phase,
+    })
+    tokens: list[str] = []
+    async for token in stream_response(agent, context, instruction):
+        if not is_running:
+            break
+        tokens.append(token)
+        await broadcast("speech_token", {"agent_id": agent["id"], "token": token})
+    await broadcast("speech_end", {"agent_id": agent["id"]})
+    return " ".join("".join(tokens).split())
 
 
 async def checked_sleep(seconds: float) -> bool:
@@ -71,25 +89,18 @@ async def run_simulation():
             for agent in AGENTS:
                 if not is_running:
                     break
-                await broadcast("typing", {"agent_id": agent["id"]})
                 context = (
                     f"Town event: {event['description']}\n"
                     f"Current laws: {town.get_laws_summary()}\n"
                     f"Town status: {town.get_stats_summary()}"
                 )
-                text = await generate_response(
+                text = await broadcast_stream(
                     agent, context,
-                    f"As {agent['name']}, react to this event in 1-2 sentences."
+                    f"As {agent['name']}, react to this event in 1-2 sentences.",
+                    "reaction",
                 )
                 reactions[agent["id"]] = text
-                await broadcast("speech", {
-                    "agent_id": agent["id"],
-                    "name": agent["name"],
-                    "color": agent["color"],
-                    "text": text,
-                    "phase": "reaction",
-                })
-                if not await checked_sleep(0.6):
+                if not await checked_sleep(0.3):
                     break
 
             if not is_running:
@@ -135,24 +146,17 @@ async def run_simulation():
                     break
                 if agent["id"] == proposer["id"]:
                     continue
-                await broadcast("typing", {"agent_id": agent["id"]})
-                text = await generate_response(
+                text = await broadcast_stream(
                     agent,
                     (
                         f"Proposal by {proposer['name']}: {proposal_text}\n"
                         f"What's being voted on: {event['proposed_change']['description']}\n"
                         f"Your reaction earlier: {reactions.get(agent['id'], '')}"
                     ),
-                    f"As {agent['name']}, argue FOR or AGAINST this proposal. 1-2 sentences."
+                    f"As {agent['name']}, argue FOR or AGAINST this proposal. 1-2 sentences.",
+                    "debate",
                 )
-                await broadcast("speech", {
-                    "agent_id": agent["id"],
-                    "name": agent["name"],
-                    "color": agent["color"],
-                    "text": text,
-                    "phase": "debate",
-                })
-                if not await checked_sleep(0.6):
+                if not await checked_sleep(0.3):
                     break
 
             if not is_running:

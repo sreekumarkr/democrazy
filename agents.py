@@ -1,4 +1,5 @@
 import httpx
+import json
 import os
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
@@ -109,6 +110,42 @@ async def generate_response(agent: dict, context: str, instruction: str) -> str:
         return f"[Model error: {e.response.status_code}]"
     except Exception as e:
         return f"[{agent['name']} is momentarily speechless. ({type(e).__name__})]"
+
+
+async def stream_response(agent: dict, context: str, instruction: str):
+    """Async generator yielding text tokens from the Ollama streaming API."""
+    prompt = f"{context}\n\n{instruction}"
+    try:
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            async with client.stream(
+                "POST",
+                f"{OLLAMA_URL}/api/generate",
+                json={
+                    "model": MODEL,
+                    "system": agent["system"],
+                    "prompt": prompt,
+                    "stream": True,
+                    "options": {
+                        "temperature": 0.85,
+                        "num_predict": 120,
+                        "stop": ["\n\n", "---"],
+                    },
+                },
+            ) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line:
+                        continue
+                    data = json.loads(line)
+                    token = data.get("response", "")
+                    if token:
+                        yield token
+                    if data.get("done"):
+                        break
+    except httpx.ConnectError:
+        yield f"[Ollama not reachable — is it running at {OLLAMA_URL}?]"
+    except Exception as e:
+        yield f"[{agent['name']} is momentarily speechless. ({type(e).__name__})]"
 
 
 async def check_ollama() -> dict:
