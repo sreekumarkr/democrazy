@@ -266,17 +266,29 @@ html, body {
     color-mix(in srgb, #e879f9 6%, transparent)
   );
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
-  line-height: 1.5;
   color: var(--muted2);
   flex-shrink: 0;
   min-height: 44px;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 #event-banner.has-event { color: var(--text); }
-#event-icon { font-size: 16px; flex-shrink: 0; }
+#event-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+#event-content { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#event-headline {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+#event-text {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted2);
+}
 
 /* Characters row */
 #chars-row {
@@ -416,9 +428,42 @@ html, body {
   border-radius: 3px;
 }
 .msg-text {
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 13.5px;
+  line-height: 1.6;
   color: var(--text);
+}
+
+/* ─── ROUND HEADER ───────────────────────────────── */
+.round-header {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--muted2);
+  text-transform: uppercase;
+  padding: 10px 0 6px;
+  border-bottom: 1px solid var(--border2);
+  margin-bottom: 6px;
+}
+
+/* ─── PHASE DIVIDER ──────────────────────────────── */
+.phase-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  padding: 8px 0 4px;
+}
+.phase-divider::before,
+.phase-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
 }
 
 /* Proposal card inside a message */
@@ -611,7 +656,10 @@ html, body {
 
       <div id="event-banner">
         <span id="event-icon">📍</span>
-        <span id="event-text">Waiting for the simulation to begin…</span>
+        <div id="event-content">
+          <div id="event-headline">Waiting for the simulation to begin…</div>
+          <div id="event-text"></div>
+        </div>
       </div>
 
       <div id="chars-row"><!-- populated by JS --></div>
@@ -697,6 +745,8 @@ function dispatch(d) {
     case 'round':
       roundNum = d.round;
       document.getElementById('round-tag').textContent = `RND ${roundNum}`;
+      document.getElementById('messages').innerHTML = '';
+      addRoundHeader(roundNum);
       break;
 
     case 'phase':
@@ -705,15 +755,27 @@ function dispatch(d) {
         currentVotes = {};
         clearVoteBadges();
         hideVoteStrip();
+        addPhaseDivider(d.label);
       }
-      if (['reaction', 'debate', 'event'].includes(d.phase)) {
+      if (d.phase === 'reaction') {
+        hideVoteStrip();
+        addPhaseDivider(d.label);
+      }
+      if (d.phase === 'debate') {
+        hideVoteStrip();
+        addPhaseDivider(d.label);
+      }
+      if (d.phase === 'proposal') {
+        addPhaseDivider(d.label);
+      }
+      if (d.phase === 'event') {
         hideVoteStrip();
       }
       if (d.phase !== 'idle') stopTypingAll();
       break;
 
     case 'event':
-      setEvent(d.icon, d.description);
+      setEvent(d.icon, d.headline, d.description);
       currentVotes = {};
       clearVoteBadges();
       hideVoteStrip();
@@ -746,7 +808,7 @@ function dispatch(d) {
       stopTypingAll();
       currentVotes[d.agent_id] = d.vote;
       setVoteBadge(d.agent_id, d.vote);
-      addMsg(d.agent_id, d.name, d.color, d.reason, 'VOTE');
+      addVoteMsg(d.agent_id, d.name, d.color, d.vote, d.reason);
       break;
 
     case 'vote_result':
@@ -840,9 +902,29 @@ function clearVoteBadges() {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// ROUND & PHASE STRUCTURE
+// ═══════════════════════════════════════════════════════════════
+function addRoundHeader(num) {
+  const stream = document.getElementById('messages');
+  const el = document.createElement('div');
+  el.className = 'round-header';
+  el.textContent = `Round ${num}`;
+  stream.appendChild(el);
+}
+
+function addPhaseDivider(label) {
+  const stream = document.getElementById('messages');
+  const el = document.createElement('div');
+  el.className = 'phase-divider';
+  el.textContent = label;
+  stream.appendChild(el);
+  stream.scrollTop = stream.scrollHeight;
+}
+
+// ═══════════════════════════════════════════════════════════════
 // MESSAGES
 // ═══════════════════════════════════════════════════════════════
-const MAX_MSGS = 60;
+const MAX_MSGS = 120;
 
 function agentEmoji(id) {
   const a = agents.find(x => x.id === id);
@@ -906,6 +988,33 @@ function addProposalMsg(agentId, name, color, text, lawChange) {
   if (atBottom) stream.scrollTop = stream.scrollHeight;
 }
 
+function addVoteMsg(agentId, name, color, vote, reason) {
+  const stream = document.getElementById('messages');
+  const atBottom = stream.scrollHeight - stream.scrollTop <= stream.clientHeight + 60;
+  const isYes = vote === 'yes';
+  const voteColor = isYes ? '#4ade80' : '#f87171';
+  const voteBg   = isYes ? 'color-mix(in srgb, #16a34a 22%, transparent)'
+                          : 'color-mix(in srgb, #dc2626 22%, transparent)';
+  const reasonText = reason.replace(/^(YES|NO)[.:!\s]*/i, '').trim();
+
+  const el = document.createElement('div');
+  el.className = 'msg';
+  el.style.setProperty('--mc', color);
+  el.innerHTML = `
+    <div class="msg-em">${agentEmoji(agentId)}</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-name">${esc(name)}</span>
+        <span class="msg-tag" style="background:${voteBg};color:${voteColor};font-size:10px;letter-spacing:1.5px">${isYes ? '✓ YES' : '✗ NO'}</span>
+      </div>
+      <div class="msg-text">${esc(reasonText)}</div>
+    </div>
+  `;
+  stream.appendChild(el);
+  while (stream.children.length > MAX_MSGS) stream.removeChild(stream.firstChild);
+  if (atBottom) stream.scrollTop = stream.scrollHeight;
+}
+
 // ═══════════════════════════════════════════════════════════════
 // NEWS FEED
 // ═══════════════════════════════════════════════════════════════
@@ -925,9 +1034,10 @@ function pushNews(icon, text, cssClass) {
 // ═══════════════════════════════════════════════════════════════
 // EVENT BANNER
 // ═══════════════════════════════════════════════════════════════
-function setEvent(icon, desc) {
+function setEvent(icon, headline, desc) {
   document.getElementById('event-icon').textContent = icon;
-  document.getElementById('event-text').textContent = desc;
+  document.getElementById('event-headline').textContent = headline || desc || '';
+  document.getElementById('event-text').textContent = (headline && desc) ? desc : '';
   document.getElementById('event-banner').classList.add('has-event');
 }
 
