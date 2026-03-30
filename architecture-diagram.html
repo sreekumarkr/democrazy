@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Democrazy — Architecture Diagram</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #070a12;
+  color: #cbd5e1;
+  font-family: 'Cascadia Code', 'Fira Code', 'Courier New', monospace;
+  padding: 36px 28px 60px;
+  min-width: 1200px;
+}
+
+/* ── Util ───────────────────────────────── */
+.mono { font-family: inherit; }
+.dim  { color: #475569; }
+.bold { font-weight: 700; }
+
+/* ── Header ─────────────────────────────── */
+.title-bar {
+  text-align: center;
+  margin-bottom: 36px;
+}
+.title-bar h1 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+.title-bar .sub {
+  font-size: 0.72rem;
+  color: #64748b;
+  margin-top: 6px;
+  letter-spacing: 1px;
+}
+
+/* ── Layer wrapper ──────────────────────── */
+.layer {
+  border-radius: 12px;
+  border: 1px solid;
+  padding: 16px;
+  position: relative;
+  margin: 0 auto;
+  max-width: 1260px;
+}
+.layer-label {
+  position: absolute;
+  top: -11px;
+  left: 20px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  padding: 1px 10px;
+  border-radius: 20px;
+}
+
+/* ── Browser layer ──────────────────────── */
+.layer-browser {
+  background: #05111f;
+  border-color: #1e3a5f;
+}
+.layer-browser .layer-label { background: #1e3a5f; color: #7dd3fc; }
+
+/* ── FastAPI layer ──────────────────────── */
+.layer-fastapi {
+  background: #0e0a1f;
+  border-color: #3b2d7f;
+}
+.layer-fastapi .layer-label { background: #3b2d7f; color: #c4b5fd; }
+
+/* ── Bottom layer ───────────────────────── */
+.layer-bottom {
+  background: #070a12;
+  border-color: #1e293b;
+  padding: 0;
+  overflow: hidden;
+}
+.layer-bottom .layer-label { background: #1e293b; color: #64748b; }
+
+/* ── Flow arrows between layers ─────────── */
+.flow {
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+  padding: 10px 0;
+  position: relative;
+  max-width: 1260px;
+  margin: 0 auto;
+}
+.flow-arrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  color: #64748b;
+  padding: 4px 12px;
+  background: #0d1117;
+  border: 1px solid #1e293b;
+  border-radius: 20px;
+}
+.flow-arrow .method { font-weight: 800; font-size: 0.65rem; }
+.up   { color: #38bdf8; }
+.down { color: #a78bfa; }
+.call { color: #34d399; }
+.http { color: #fb923c; }
+
+/* ── Section heading inside layer ──────── */
+.sec-title {
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #475569;
+  margin-bottom: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #1e293b;
+}
+
+/* ── Boxes ──────────────────────────────── */
+.box {
+  background: #0d1117;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 0.72rem;
+}
+.box-title {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+/* ── BROWSER internals ──────────────────── */
+.browser-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+.browser-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.ui-panel {
+  background: #081528;
+  border: 1px solid #1e3a5f;
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.ui-panel .box-title { color: #7dd3fc; }
+
+.sse-box {
+  background: #081528;
+  border: 1px solid #1e3a5f;
+  border-radius: 9px;
+  padding: 10px 14px;
+}
+.sse-box .box-title { color: #38bdf8; }
+
+.event-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.etag {
+  font-size: 0.58rem;
+  background: #0c1e35;
+  border: 1px solid #1e3a5f;
+  border-radius: 4px;
+  padding: 2px 6px;
+  color: #7dd3fc;
+}
+.etag.stream { border-color: #0c4a6e; color: #38bdf8; background: #082030; }
+
+.controls-box {
+  background: #081528;
+  border: 1px solid #1e3a5f;
+  border-radius: 9px;
+  padding: 10px 14px;
+}
+.controls-box .box-title { color: #7dd3fc; }
+.route-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 0.67rem;
+  border-bottom: 1px solid #0f1d2e;
+}
+.route-row:last-child { border-bottom: none; }
+.method-badge {
+  font-size: 0.58rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  width: 34px;
+  text-align: center;
+}
+.get  { background: #0d2b1a; color: #4ade80; border: 1px solid #166534; }
+.post { background: #1c1000; color: #fbbf24; border: 1px solid #78350f; }
+.route-path { color: #e2e8f0; font-weight: 700; }
+.route-desc { color: #64748b; font-size: 0.62rem; }
+
+/* ── FASTAPI internals ──────────────────── */
+.fastapi-inner {
+  display: grid;
+  grid-template-columns: 200px 1fr 220px;
+  gap: 12px;
+}
+
+.phase-machine {
+  background: #100d24;
+  border: 1px solid #3b2d7f;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.phase-machine .box-title { color: #c4b5fd; }
+
+.phases-row {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-top: 8px;
+}
+.phase-node {
+  flex: 1;
+  text-align: center;
+  padding: 8px 6px;
+  background: #150f30;
+  border: 1px solid #4c3daa;
+  border-radius: 8px;
+  font-size: 0.62rem;
+  position: relative;
+}
+.phase-node .ph-icon { font-size: 1rem; display: block; margin-bottom: 3px; }
+.phase-node .ph-name { font-weight: 700; color: #a78bfa; display: block; font-size: 0.58rem; letter-spacing: 0.5px; }
+.phase-node .ph-note { color: #64748b; display: block; font-size: 0.55rem; margin-top: 2px; line-height: 1.3; }
+.phase-arrow { color: #6d28d9; font-size: 0.9rem; padding: 0 3px; flex-shrink: 0; }
+
+.data-flow-box {
+  margin-top: 10px;
+  background: #0c0a20;
+  border: 1px dashed #3b2d7f;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.df-title { font-size: 0.58rem; color: #64748b; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 5px; }
+.df-row {
+  font-size: 0.6rem;
+  color: #94a3b8;
+  padding: 2px 0;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.df-row .var { color: #fbbf24; }
+.df-row .src { color: #64748b; font-size: 0.55rem; }
+
+.routes-side {
+  background: #100d24;
+  border: 1px solid #3b2d7f;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.routes-side .box-title { color: #c4b5fd; }
+
+.async-box {
+  background: #100d24;
+  border: 1px solid #3b2d7f;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.async-box .box-title { color: #c4b5fd; }
+.async-item {
+  font-size: 0.62rem;
+  color: #94a3b8;
+  padding: 3px 0;
+  border-bottom: 1px solid #1e1745;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.async-item:last-child { border-bottom: none; }
+.async-item .ak { color: #818cf8; font-weight: 700; }
+.async-item .av { color: #64748b; font-size: 0.58rem; }
+
+/* ── BOTTOM three columns ───────────────── */
+.bottom-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0;
+}
+.bottom-col {
+  padding: 16px 14px;
+  border-right: 1px solid #1e293b;
+}
+.bottom-col:last-child { border-right: none; }
+
+/* TownState column */
+.col-town { background: #0d0a00; }
+.col-town .box-title { color: #fcd34d; }
+.col-town .sec-title { border-color: #2d2000; }
+.town-field {
+  font-size: 0.62rem;
+  padding: 3px 0;
+  border-bottom: 1px solid #1a1200;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.town-field:last-child { border-bottom: none; }
+.tf-name { color: #fcd34d; font-weight: 700; width: 120px; flex-shrink: 0; }
+.tf-type { color: #64748b; }
+.tf-note { color: #94a3b8; font-size: 0.58rem; }
+
+.town-method {
+  font-size: 0.6rem;
+  padding: 3px 0;
+  border-bottom: 1px solid #1a1200;
+  color: #94a3b8;
+}
+.town-method:last-child { border-bottom: none; }
+.tm-name { color: #fb923c; }
+.tm-ret  { color: #4ade80; }
+
+.interaction-box {
+  background: #150e00;
+  border: 1px solid #451a00;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  font-size: 0.6rem;
+}
+.ib-title { color: #f97316; font-weight: 700; font-size: 0.58rem; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 5px; }
+.ib-row { color: #94a3b8; padding: 2px 0; }
+.ib-row .cond { color: #fbbf24; }
+.ib-row .effect { color: #f87171; }
+
+/* Agents column */
+.col-agents { background: #0d0010; }
+.col-agents .box-title { color: #f0abfc; }
+.col-agents .sec-title { border-color: #2d0035; }
+
+.agent-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.agent-card {
+  border-radius: 7px;
+  padding: 7px 9px;
+  font-size: 0.6rem;
+  border: 1px solid;
+}
+.ac-top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.ac-emoji { font-size: 1rem; }
+.ac-name { font-weight: 800; font-size: 0.65rem; }
+.ac-arch { font-size: 0.55rem; color: #94a3b8; }
+.ac-stance { font-size: 0.58rem; color: #64748b; font-style: italic; line-height: 1.3; }
+
+.rosa-card  { background: #1a0020; border-color: #7e1d96; }
+.frank-card { background: #00152a; border-color: #1d4596; }
+.vera-card  { background: #001a10; border-color: #145a3a; }
+.dom-card   { background: #1a0000; border-color: #7f1d1d; }
+.mia-card   { background: #1a1000; border-color: #7a4a00; }
+
+.rosa-card  .ac-name { color: #e879f9; }
+.frank-card .ac-name { color: #60a5fa; }
+.vera-card  .ac-name { color: #34d399; }
+.dom-card   .ac-name { color: #f87171; }
+.mia-card   .ac-name { color: #fbbf24; }
+
+.fn-list { display: flex; flex-direction: column; gap: 4px; }
+.fn-item {
+  background: #12001c;
+  border: 1px solid #2d0035;
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 0.6rem;
+}
+.fn-name { color: #e879f9; font-weight: 700; }
+.fn-sig  { color: #94a3b8; font-size: 0.57rem; }
+.fn-ret  { color: #4ade80; font-size: 0.57rem; }
+.fn-note { color: #64748b; font-size: 0.57rem; font-style: italic; margin-top: 2px; }
+.fn-badge {
+  display: inline-block;
+  font-size: 0.53rem;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-left: 4px;
+  font-weight: 700;
+}
+.fb-stream  { background: #0c1e35; color: #38bdf8; border: 1px solid #0369a1; }
+.fb-json    { background: #0d1f0d; color: #4ade80; border: 1px solid #166534; }
+.fb-sync    { background: #1c1000; color: #fbbf24; border: 1px solid #78350f; }
+.fb-belief  { background: #150a00; color: #f97316; border: 1px solid #7c2d12; }
+
+.stance-note {
+  background: #12001c;
+  border: 1px solid #4c0070;
+  border-radius: 7px;
+  padding: 7px 9px;
+  margin-top: 6px;
+  font-size: 0.6rem;
+}
+.sn-title { color: #a78bfa; font-weight: 700; font-size: 0.58rem; margin-bottom: 4px; }
+.sn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  font-size: 0.56rem;
+  text-align: center;
+}
+.sn-cell { background: #1a0020; border-radius: 3px; padding: 2px 3px; }
+.sn-label { color: #64748b; font-size: 0.54rem; }
+.s-p2 { color: #4ade80; }
+.s-p1 { color: #86efac; }
+.s-0  { color: #475569; }
+.s-n1 { color: #fca5a5; }
+.s-n2 { color: #f87171; }
+
+/* Ollama column */
+.col-ollama { background: #000f0a; }
+.col-ollama .box-title { color: #6ee7b7; }
+.col-ollama .sec-title { border-color: #00231a; }
+
+.ollama-url {
+  background: #001a10;
+  border: 1px solid #166534;
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 0.65rem;
+  margin-bottom: 8px;
+}
+.ollama-url .url { color: #4ade80; font-weight: 700; }
+.ollama-url .model { color: #86efac; font-size: 0.62rem; margin-top: 3px; }
+
+.call-card {
+  background: #001610;
+  border: 1px solid #166534;
+  border-radius: 8px;
+  padding: 9px 11px;
+  margin-bottom: 7px;
+  font-size: 0.6rem;
+}
+.call-card:last-child { margin-bottom: 0; }
+.call-name { font-weight: 800; font-size: 0.65rem; margin-bottom: 5px; }
+.call-name.stream-call { color: #38bdf8; }
+.call-name.nostream-call { color: #4ade80; }
+.call-name.json-call { color: #fbbf24; }
+.call-name.tags-call { color: #94a3b8; }
+
+.param-row {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid #002a1a;
+  font-size: 0.58rem;
+}
+.param-row:last-child { border-bottom: none; }
+.pk { color: #64748b; width: 90px; flex-shrink: 0; }
+.pv { color: #e2e8f0; }
+.pv.pv-bool  { color: #38bdf8; }
+.pv.pv-num   { color: #fbbf24; }
+.pv.pv-str   { color: #4ade80; }
+.pv.pv-json  { color: #f97316; font-weight: 700; }
+.pv.pv-arr   { color: #a78bfa; }
+
+.response-note {
+  margin-top: 6px;
+  font-size: 0.58rem;
+  color: #64748b;
+  font-style: italic;
+  padding-top: 5px;
+  border-top: 1px solid #002a1a;
+}
+.response-note .rv { color: #4ade80; }
+
+.health-check {
+  background: #001610;
+  border: 1px solid #0d4a2a;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 0.6rem;
+  margin-top: 4px;
+}
+.hc-title { color: #64748b; font-size: 0.57rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+.hc-row { color: #94a3b8; padding: 2px 0; }
+
+/* ── Col header strips ──────────────────── */
+.col-header {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 8px 14px;
+  border-bottom: 1px solid;
+  margin: -16px -14px 12px;
+}
+.ch-town   { color: #fcd34d; border-color: #2d2000; background: #100c00; }
+.ch-agents { color: #e879f9; border-color: #2d0035; background: #100014; }
+.ch-ollama { color: #4ade80; border-color: #002a1a; background: #000f08; }
+
+/* ── Key ────────────────────────────────── */
+.key-bar {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px auto 0;
+  max-width: 1260px;
+}
+.key-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.62rem;
+  color: #64748b;
+}
+.key-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body>
+
+<div class="title-bar">
+  <h1>Democrazy — System Architecture</h1>
+  <div class="sub">Multi-agent governance simulation · FastAPI + SSE + Ollama · Python 3.10+</div>
+</div>
+
+<!-- ══════════════════════ BROWSER LAYER ══════════════════════ -->
+<div class="layer layer-browser">
+  <div class="layer-label">CLIENT — Browser (index.html · Vanilla JS)</div>
+
+  <div class="browser-inner">
+
+    <div class="ui-panel">
+      <div class="box-title">📰 Town Feed</div>
+      <div style="font-size:0.62rem; color:#94a3b8; line-height:1.6">
+        Reverse-chronological news log<br>
+        <span class="dim">max 40 items · auto-scroll</span><br>
+        Listens: <span style="color:#38bdf8">news · round · reset</span>
+      </div>
+    </div>
+
+    <div class="ui-panel">
+      <div class="box-title">⚔️ Debate Chamber</div>
+      <div style="font-size:0.62rem; color:#94a3b8; line-height:1.6">
+        5 character cards with avatars<br>
+        Speech bubbles · typing indicator<br>
+        Vote strip (YES/NO badges)<br>
+        Listens: <span style="color:#38bdf8">speech_start · speech_token · speech_end · typing · vote_cast · vote_result</span>
+      </div>
+    </div>
+
+    <div class="ui-panel">
+      <div class="box-title">📊 Governance Panel</div>
+      <div style="font-size:0.62rem; color:#94a3b8; line-height:1.6">
+        6 active laws (color-coded values)<br>
+        4 stat bars (crime / happiness / budget / freedom)<br>
+        Phase badge · live indicator<br>
+        Listens: <span style="color:#38bdf8">state · init · phase</span>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="browser-bottom">
+
+    <div class="sse-box">
+      <div class="box-title">↑ SSE — EventSource /stream &nbsp;<span class="dim" style="font-weight:400;text-transform:none;letter-spacing:0">text/event-stream · persistent · keepalive 20s</span></div>
+      <div class="event-tags">
+        <span class="etag stream">init</span>
+        <span class="etag stream">speech_token ▶</span>
+        <span class="etag">phase</span>
+        <span class="etag">round</span>
+        <span class="etag">event</span>
+        <span class="etag">news</span>
+        <span class="etag">speech_start</span>
+        <span class="etag">speech_end</span>
+        <span class="etag">typing</span>
+        <span class="etag">proposal</span>
+        <span class="etag">vote_start</span>
+        <span class="etag">vote_cast</span>
+        <span class="etag">vote_result</span>
+        <span class="etag">state</span>
+        <span class="etag">status</span>
+        <span class="etag">reset</span>
+        <span class="etag">error</span>
+        <span class="etag">ping</span>
+      </div>
+    </div>
+
+    <div class="controls-box">
+      <div class="box-title">↓ HTTP — Control Requests</div>
+      <div class="route-row">
+        <span class="method-badge post">POST</span>
+        <span class="route-path">/start</span>
+        <span class="route-desc">Begin simulation loop</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge post">POST</span>
+        <span class="route-path">/stop</span>
+        <span class="route-desc">Halt simulation</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge post">POST</span>
+        <span class="route-path">/reset</span>
+        <span class="route-desc">Reinitialise TownState</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge get">GET</span>
+        <span class="route-path">/config</span>
+        <span class="route-desc">Model info + Ollama health</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge get">GET</span>
+        <span class="route-path">/state</span>
+        <span class="route-desc">Current laws / stats / running</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── flow ── -->
+<div class="flow">
+  <div class="flow-arrow"><span class="up">↑</span> SSE stream <span class="dim">(17 event types, real-time tokens)</span></div>
+  <div class="flow-arrow"><span class="down">↓</span> HTTP POST / GET <span class="dim">(control + state reads)</span></div>
+</div>
+
+<!-- ══════════════════════ FASTAPI LAYER ══════════════════════ -->
+<div class="layer layer-fastapi">
+  <div class="layer-label">ORCHESTRATION — FastAPI (app.py · asyncio · Uvicorn)</div>
+
+  <div class="fastapi-inner">
+
+    <!-- Routes -->
+    <div class="routes-side">
+      <div class="box-title">HTTP Routes</div>
+      <div class="route-row">
+        <span class="method-badge get">GET</span>
+        <span class="route-path">/</span>
+        <span class="route-desc">Serve index.html</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge get">GET</span>
+        <span class="route-path">/stream</span>
+        <span class="route-desc">SSE generator · asyncio.Queue per client</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge post">POST</span>
+        <span class="route-path">/start</span>
+        <span class="route-desc">asyncio.create_task(run_simulation())</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge post">POST</span>
+        <span class="route-path">/stop</span>
+        <span class="route-desc">is_running=False · task.cancel()</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge post">POST</span>
+        <span class="route-path">/reset</span>
+        <span class="route-desc">town = TownState() · broadcast reset</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge get">GET</span>
+        <span class="route-path">/config</span>
+        <span class="route-desc">check_ollama() → model info</span>
+      </div>
+      <div class="route-row">
+        <span class="method-badge get">GET</span>
+        <span class="route-path">/state</span>
+        <span class="route-desc">town.laws, town.stats, is_running</span>
+      </div>
+
+      <div style="margin-top:10px; background:#0a0820; border:1px solid #2d1b69; border-radius:7px; padding:8px 10px;">
+        <div class="box-title" style="color:#818cf8">Global State</div>
+        <div style="font-size:0.6rem; color:#94a3b8; line-height:1.8;">
+          <span style="color:#a78bfa">town</span>: TownState<br>
+          <span style="color:#a78bfa">event_queues</span>: list[Queue]<br>
+          <span style="color:#a78bfa">simulation_task</span>: Task | None<br>
+          <span style="color:#a78bfa">is_running</span>: bool
+        </div>
+      </div>
+    </div>
+
+    <!-- Phase State Machine (center) -->
+    <div class="phase-machine">
+      <div class="box-title">run_simulation() — Phase State Machine &nbsp;<span class="dim" style="font-weight:400;text-transform:none;letter-spacing:0">async while is_running:</span></div>
+
+      <div class="phases-row">
+        <div class="phase-node">
+          <span class="ph-icon">📰</span>
+          <span class="ph-name">EVENT</span>
+          <span class="ph-note">town.generate_event()<br>crisis check first</span>
+        </div>
+        <div class="phase-arrow">→</div>
+        <div class="phase-node">
+          <span class="ph-icon">💬</span>
+          <span class="ph-name">REACTIONS</span>
+          <span class="ph-note">5× stream_response<br>memory ctx injected</span>
+        </div>
+        <div class="phase-arrow">→</div>
+        <div class="phase-node">
+          <span class="ph-icon">📜</span>
+          <span class="ph-name">PROPOSAL</span>
+          <span class="ph-note">1× generate_response<br>(biased proposer)</span>
+        </div>
+        <div class="phase-arrow">→</div>
+        <div class="phase-node">
+          <span class="ph-icon">⚔️</span>
+          <span class="ph-name">DEBATE</span>
+          <span class="ph-note">4× stream_response<br>dialogue_log threaded</span>
+        </div>
+        <div class="phase-arrow">→</div>
+        <div class="phase-node">
+          <span class="ph-icon">🗳️</span>
+          <span class="ph-name">VOTE</span>
+          <span class="ph-note">5× generate_vote<br>JSON + ideology priming</span>
+        </div>
+        <div class="phase-arrow">→</div>
+        <div class="phase-node">
+          <span class="ph-icon">📊</span>
+          <span class="ph-name">RESULT</span>
+          <span class="ph-note">apply_law<br>update_stats<br>record_round</span>
+        </div>
+      </div>
+
+      <!-- Data flow within loop -->
+      <div class="data-flow-box">
+        <div class="df-title">Per-round data flow</div>
+        <div class="df-row">
+          <span class="var">event</span><span class="dim">←</span> town.generate_event()
+          <span class="src">→ passed to ALL phase prompts</span>
+        </div>
+        <div class="df-row">
+          <span class="var">memory_ctx</span><span class="dim">←</span> town.get_memory_context()
+          <span class="src">→ injected in reactions · proposal · votes</span>
+        </div>
+        <div class="df-row">
+          <span class="var">reactions{}</span><span class="dim">←</span> 5× stream_response
+          <span class="src">→ proposer context · debate stances</span>
+        </div>
+        <div class="df-row">
+          <span class="var">dialogue_log[]</span><span class="dim">←</span> debate phase accumulator
+          <span class="src">→ each debater sees all prior speech</span>
+        </div>
+        <div class="df-row">
+          <span class="var">ideological_priming</span><span class="dim">←</span> get_ideological_priming(agent, law_change)
+          <span class="src">→ per-agent vote context</span>
+        </div>
+        <div class="df-row">
+          <span class="var">votes{}</span><span class="dim">←</span> 5× generate_vote(format:json)
+          <span class="src">→ majority determines passed</span>
+        </div>
+        <div class="df-row">
+          <span class="var">stats_before</span><span class="dim">←</span> dict(town.stats)
+          <span class="src">→ snapshot before mutation, used for delta in record_round</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Async primitives -->
+    <div class="async-box">
+      <div class="box-title">Async Primitives</div>
+      <div class="async-item">
+        <span class="ak">asyncio.Queue</span>
+        <span class="av">(maxsize=100)</span>
+      </div>
+      <div class="async-item" style="color:#94a3b8;font-size:0.58rem">One queue per SSE client<br>broadcast() → put_nowait()</div>
+      <div class="async-item">
+        <span class="ak">asyncio.create_task</span>
+      </div>
+      <div class="async-item" style="color:#94a3b8;font-size:0.58rem">Simulation as background task<br>cancel()-able at any time</div>
+      <div class="async-item">
+        <span class="ak">asyncio.wait_for</span>
+        <span class="av">(timeout=20s)</span>
+      </div>
+      <div class="async-item" style="color:#94a3b8;font-size:0.58rem">SSE queue.get() with keepalive<br>ping sent on timeout</div>
+      <div class="async-item">
+        <span class="ak">checked_sleep</span>
+        <span class="av">(0.25s chunks)</span>
+      </div>
+      <div class="async-item" style="color:#94a3b8;font-size:0.58rem">Polls is_running flag<br>stops cleanly mid-sleep</div>
+      <div class="async-item">
+        <span class="ak">async for token</span>
+      </div>
+      <div class="async-item" style="color:#94a3b8;font-size:0.58rem">aiter_lines() → broadcast<br>speech_token SSE per token</div>
+      <div class="async-item">
+        <span class="ak">asyncio.CancelledError</span>
+      </div>
+      <div class="async-item" style="color:#94a3b8;font-size:0.58rem">Caught in loop and stream<br>route — clean teardown</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── flow ── -->
+<div class="flow">
+  <div class="flow-arrow"><span class="call">→</span> town.generate_event() · apply_law() · update_stats() · record_round() · get_memory_context()</div>
+  <div class="flow-arrow"><span class="call">→</span> stream_response() · generate_response() · generate_vote() · get_ideological_priming()</div>
+  <div class="flow-arrow"><span class="http">→</span> HTTP POST httpx async · /api/generate</div>
+</div>
+
+<!-- ══════════════════════ BOTTOM LAYER ══════════════════════ -->
+<div class="layer layer-bottom">
+  <div class="layer-label">INTELLIGENCE + STATE — town.py · agents.py · Ollama</div>
+
+  <div class="bottom-cols">
+
+    <!-- ── TownState ── -->
+    <div class="bottom-col col-town">
+      <div class="col-header ch-town">town.py — TownState</div>
+
+      <div class="sec-title">Fields</div>
+      <div class="town-field">
+        <span class="tf-name">laws</span>
+        <span class="tf-type">dict[str, str|bool]</span>
+        <span class="tf-note">6 laws: tax_rate · curfew · police_patrols · free_speech · public_spending · business_regulation</span>
+      </div>
+      <div class="town-field">
+        <span class="tf-name">stats</span>
+        <span class="tf-type">dict[str, int]</span>
+        <span class="tf-note">crime · happiness · budget · freedom (0–100 each)</span>
+      </div>
+      <div class="town-field">
+        <span class="tf-name">history</span>
+        <span class="tf-type">list[dict]</span>
+        <span class="tf-note">Episodic memory · max 5 rounds · {round, headline, proposal, passed, stat_deltas}</span>
+      </div>
+      <div class="town-field">
+        <span class="tf-name">crisis_counters</span>
+        <span class="tf-type">dict[str, int]</span>
+        <span class="tf-note">Consecutive danger rounds per stat · resets on recovery</span>
+      </div>
+      <div class="town-field">
+        <span class="tf-name">last_event_id</span>
+        <span class="tf-type">str | None</span>
+        <span class="tf-note">Prevents consecutive identical events</span>
+      </div>
+
+      <div class="sec-title" style="margin-top:10px">Methods</div>
+      <div class="town-method"><span class="tm-name">generate_event</span>() → dict<br><span class="dim">Crisis priority check → weighted random selection from 11 templates</span></div>
+      <div class="town-method"><span class="tm-name">apply_law</span>(law_change) → None<br><span class="dim">laws[field] = value</span></div>
+      <div class="town-method"><span class="tm-name">update_stats</span>(event, passed, law_change) → None<br><span class="dim">Law effects → cross-stat interactions → ±4 randomness → update crisis_counters</span></div>
+      <div class="town-method"><span class="tm-name">record_round</span>(round_num, headline, proposal, passed, stats_before) → None<br><span class="dim">Compute stat_deltas · append to history · trim to 5</span></div>
+      <div class="town-method"><span class="tm-name">get_memory_context</span>() → <span class="tm-ret">str</span><br><span class="dim">Format last 3 history entries for prompt injection</span></div>
+      <div class="town-method"><span class="tm-name">get_laws_summary</span>() / <span class="tm-name">get_stats_summary</span>() → <span class="tm-ret">str</span></div>
+
+      <div class="interaction-box">
+        <div class="ib-title">Cross-stat Interactions (update_stats)</div>
+        <div class="ib-row"><span class="cond">freedom &lt; 30</span> → <span class="effect">crime ↑ (suppression spiral)</span></div>
+        <div class="ib-row"><span class="cond">happiness &lt; 20</span> → <span class="effect">crime ↑ (desperation)</span></div>
+        <div class="ib-row"><span class="cond">crime &lt; 15</span> → <span class="effect">happiness ↑ (order dividend)</span></div>
+        <div class="ib-row"><span class="cond">budget &gt; 70 + spending:low</span> → <span class="effect">stagnation</span></div>
+        <div class="ib-row"><span class="cond">freedom &gt; 75</span> → <span class="effect">budget ↑ (open society)</span></div>
+      </div>
+
+      <div class="interaction-box" style="border-color:#7f1d1d; background:#0f0505;">
+        <div class="ib-title" style="color:#f87171">Crisis Escalation</div>
+        <div class="ib-row"><span class="cond">crime &gt; 75</span> for 3 rounds → 🚨 CRISIS event</div>
+        <div class="ib-row"><span class="cond">budget &lt; 20</span> for 3 rounds → 💀 CRISIS event</div>
+        <div class="ib-row"><span class="cond">happiness &lt; 25</span> for 3 rounds → 🔥 CRISIS event</div>
+        <div class="ib-row"><span class="cond">freedom &lt; 20</span> for 3 rounds → ✊ CRISIS event</div>
+        <div class="ib-row" style="color:#64748b;font-size:0.57rem;margin-top:4px">Overrides normal weighted selection · resets on recovery</div>
+      </div>
+    </div>
+
+    <!-- ── Agents ── -->
+    <div class="bottom-col col-agents">
+      <div class="col-header ch-agents">agents.py — Multi-Agent Layer</div>
+
+      <div class="sec-title">Agent Instances (× 5)</div>
+      <div class="agent-cards">
+        <div class="agent-card rosa-card">
+          <div class="ac-top"><span class="ac-emoji">🌹</span><div><div class="ac-name">Rosa</div><div class="ac-arch">Idealist · #e879f9</div></div></div>
+          <div class="ac-stance">Equality · community · distrusts authority</div>
+        </div>
+        <div class="agent-card frank-card">
+          <div class="ac-top"><span class="ac-emoji">🔧</span><div><div class="ac-name">Frank</div><div class="ac-arch">Pragmatist · #60a5fa</div></div></div>
+          <div class="ac-stance">Results only · impatient with ideology</div>
+        </div>
+        <div class="agent-card vera-card">
+          <div class="ac-top"><span class="ac-emoji">⚖️</span><div><div class="ac-name">Vera</div><div class="ac-arch">Libertarian · #34d399</div></div></div>
+          <div class="ac-stance">Freedom above all · minimal government</div>
+        </div>
+        <div class="agent-card dom-card">
+          <div class="ac-top"><span class="ac-emoji">🛡️</span><div><div class="ac-name">Dom</div><div class="ac-arch">Authoritarian · #f87171</div></div></div>
+          <div class="ac-stance">Order first · strength in decisive action</div>
+        </div>
+        <div class="agent-card mia-card">
+          <div class="ac-top"><span class="ac-emoji">💼</span><div><div class="ac-name">Mia</div><div class="ac-arch">Opportunist · #fbbf24</div></div></div>
+          <div class="ac-stance">Self-interest · allies with whoever benefits her</div>
+        </div>
+      </div>
+
+      <div class="sec-title">BDI Architecture</div>
+      <div class="fn-list">
+        <div class="fn-item">
+          <div class="fn-name">stream_response<span class="fn-badge fb-stream">ASYNC GEN</span><span class="fn-badge fb-stream">STREAMING</span></div>
+          <div class="fn-sig">(agent, context, instruction) → AsyncGenerator[str]</div>
+          <div class="fn-note">Yields tokens · Reactions + Debate phases · temp 0.85 · max 120 tokens</div>
+        </div>
+        <div class="fn-item">
+          <div class="fn-name">generate_response<span class="fn-badge fb-sync">NON-STREAM</span></div>
+          <div class="fn-sig">(agent, context, instruction) → str</div>
+          <div class="fn-note">Full text · Proposal phase · stop=["\n\n","---"] · temp 0.85</div>
+        </div>
+        <div class="fn-item">
+          <div class="fn-name">generate_vote<span class="fn-badge fb-json">JSON OUTPUT</span><span class="fn-badge fb-json">STRUCTURED</span></div>
+          <div class="fn-sig">(agent, context) → {"vote": "yes"/"no", "reasoning": str}</div>
+          <div class="fn-note">format:"json" · temp 0.70 · fallback to text parse if JSON fails</div>
+        </div>
+        <div class="fn-item">
+          <div class="fn-name">get_ideological_priming<span class="fn-badge fb-belief">BELIEF SYS</span></div>
+          <div class="fn-sig">(agent, law_change) → str</div>
+          <div class="fn-note">Looks up POLICY_STANCES[agent_id]["field:value"] → compass string injected into vote context</div>
+        </div>
+      </div>
+
+      <div class="stance-note">
+        <div class="sn-title">POLICY_STANCES — Ideology Matrix (score: −2 to +2)</div>
+        <div class="sn-grid">
+          <div class="sn-label"></div>
+          <div class="sn-label">curfew:True</div>
+          <div class="sn-label">tax_rate:high</div>
+          <div class="sn-label sn-cell" style="color:#e879f9">Rosa</div>
+          <div class="sn-cell s-n1">−1</div>
+          <div class="sn-cell s-p1">+1</div>
+          <div class="sn-label sn-cell" style="color:#60a5fa">Frank</div>
+          <div class="sn-cell s-p1">+1</div>
+          <div class="sn-cell s-0"> 0</div>
+          <div class="sn-label sn-cell" style="color:#34d399">Vera</div>
+          <div class="sn-cell s-n2">−2</div>
+          <div class="sn-cell s-n2">−2</div>
+          <div class="sn-label sn-cell" style="color:#f87171">Dom</div>
+          <div class="sn-cell s-p2">+2</div>
+          <div class="sn-cell s-p1">+1</div>
+          <div class="sn-label sn-cell" style="color:#fbbf24">Mia</div>
+          <div class="sn-cell s-n1">−1</div>
+          <div class="sn-cell s-n1">−1</div>
+        </div>
+        <div style="font-size:0.55rem;color:#475569;margin-top:6px">
+          <span class="s-p2">+2</span> strongly for &nbsp;
+          <span class="s-p1">+1</span> leans for &nbsp;
+          <span class="s-0">0</span> neutral &nbsp;
+          <span class="s-n1">−1</span> leans against &nbsp;
+          <span class="s-n2">−2</span> strongly against
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Ollama ── -->
+    <div class="bottom-col col-ollama">
+      <div class="col-header ch-ollama">Ollama — Local LLM Inference</div>
+
+      <div class="ollama-url">
+        <div class="url">http://localhost:11434</div>
+        <div class="model">Model: <strong>gemma3:4b</strong> (env: OLLAMA_MODEL)<br>URL: configurable via OLLAMA_URL<br>Client: httpx.AsyncClient · timeout 90s</div>
+      </div>
+
+      <div class="sec-title">API Call Patterns</div>
+
+      <div class="call-card">
+        <div class="call-name stream-call">① stream_response — Reactions + Debate</div>
+        <div class="param-row"><span class="pk">POST</span><span class="pv pv-str">/api/generate</span></div>
+        <div class="param-row"><span class="pk">stream</span><span class="pv pv-bool">true</span></div>
+        <div class="param-row"><span class="pk">temperature</span><span class="pv pv-num">0.85</span></div>
+        <div class="param-row"><span class="pk">num_predict</span><span class="pv pv-num">120</span></div>
+        <div class="param-row"><span class="pk">stop</span><span class="pv pv-arr">["\n\n", "---"]</span></div>
+        <div class="response-note">← Each line: <span class="rv">{"response": token, "done": bool}</span><br>Tokens forwarded as SSE speech_token events</div>
+      </div>
+
+      <div class="call-card">
+        <div class="call-name nostream-call">② generate_response — Proposal</div>
+        <div class="param-row"><span class="pk">POST</span><span class="pv pv-str">/api/generate</span></div>
+        <div class="param-row"><span class="pk">stream</span><span class="pv pv-bool">false</span></div>
+        <div class="param-row"><span class="pk">temperature</span><span class="pv pv-num">0.85</span></div>
+        <div class="param-row"><span class="pk">num_predict</span><span class="pv pv-num">120</span></div>
+        <div class="param-row"><span class="pk">stop</span><span class="pv pv-arr">["\n\n", "---"]</span></div>
+        <div class="response-note">← <span class="rv">{"response": full_text}</span><br>Collapsed whitespace · returned as string</div>
+      </div>
+
+      <div class="call-card">
+        <div class="call-name json-call">③ generate_vote — Structured Output</div>
+        <div class="param-row"><span class="pk">POST</span><span class="pv pv-str">/api/generate</span></div>
+        <div class="param-row"><span class="pk">stream</span><span class="pv pv-bool">false</span></div>
+        <div class="param-row"><span class="pk">format</span><span class="pv pv-json">"json"</span></div>
+        <div class="param-row"><span class="pk">temperature</span><span class="pv pv-num">0.70</span></div>
+        <div class="param-row"><span class="pk">num_predict</span><span class="pv pv-num">150</span></div>
+        <div class="response-note">← <span class="rv">{"vote": "YES"/"NO", "reasoning": "..."}</span><br>json.loads() · fallback to text parse on failure</div>
+      </div>
+
+      <div class="health-check">
+        <div class="hc-title">Health Check</div>
+        <div class="hc-row">GET <span style="color:#4ade80">/api/tags</span></div>
+        <div class="hc-row" style="color:#64748b;font-size:0.57rem">← {"models": [{"name": "gemma3:4b", ...}]}<br>Called on boot via /config route</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Key ── -->
+<div class="key-bar">
+  <div class="key-item"><div class="key-dot" style="background:#1e3a5f;border:1px solid #60a5fa"></div>Browser / Client</div>
+  <div class="key-item"><div class="key-dot" style="background:#3b2d7f;border:1px solid #a78bfa"></div>FastAPI Orchestrator</div>
+  <div class="key-item"><div class="key-dot" style="background:#451a00;border:1px solid #fbbf24"></div>TownState (Simulation State)</div>
+  <div class="key-item"><div class="key-dot" style="background:#4c0070;border:1px solid #e879f9"></div>Agent Layer (BDI + Ideology)</div>
+  <div class="key-item"><div class="key-dot" style="background:#166534;border:1px solid #4ade80"></div>Ollama (Local LLM)</div>
+  <div class="key-item"><div class="key-dot" style="background:#0369a1;border:1px solid #38bdf8"></div>Streaming (SSE / token stream)</div>
+  <div class="key-item"><div class="key-dot" style="background:#166534;border:1px solid #4ade80"></div>Structured JSON output</div>
+  <div class="key-item"><div class="key-dot" style="background:#7c2d12;border:1px solid #f97316"></div>Belief system / ideology</div>
+</div>
+
+</body>
+</html>

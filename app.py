@@ -6,10 +6,14 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 
-from agents import AGENTS, AGENT_MAP, MODEL, generate_response, stream_response, check_ollama
+from agents import (
+    AGENTS, AGENT_MAP, MODEL,
+    generate_response, stream_response, check_ollama,
+    generate_vote, get_ideological_priming,
+)
 from town import TownState
 
-app = FastAPI(title="TownMind")
+app = FastAPI(title="Democrazy")
 
 # ── Global state ────────────────────────────────────────────────────────────
 town = TownState()
@@ -86,16 +90,20 @@ async def run_simulation():
             await broadcast("phase", {"phase": "reaction", "label": "💬 REACTIONS"})
             reactions: dict[str, str] = {}
 
+            # Build shared context once — episodic memory + current state
+            memory_ctx = town.get_memory_context()
+            base_state = (
+                f"Town event: {event['description']}\n"
+                f"Current laws: {town.get_laws_summary()}\n"
+                f"Town status: {town.get_stats_summary()}"
+            )
+            round_context = f"{memory_ctx}\n{base_state}" if memory_ctx else base_state
+
             for agent in AGENTS:
                 if not is_running:
                     break
-                context = (
-                    f"Town event: {event['description']}\n"
-                    f"Current laws: {town.get_laws_summary()}\n"
-                    f"Town status: {town.get_stats_summary()}"
-                )
                 text = await broadcast_stream(
-                    agent, context,
+                    agent, round_context,
                     f"As {agent['name']}, react to this event in 1-2 sentences.",
                     "reaction",
                 )
@@ -120,6 +128,7 @@ async def run_simulation():
             proposal_text = await generate_response(
                 proposer,
                 (
+                    f"{memory_ctx + chr(10) if memory_ctx else ''}"
                     f"Event: {event['description']}\n"
                     f"Current laws: {town.get_laws_summary()}\n"
                     f"Proposed change: {event['proposed_change']['description']}\n"
@@ -141,21 +150,36 @@ async def run_simulation():
             # ── PHASE: DEBATE ──────────────────────────────────────────────
             await broadcast("phase", {"phase": "debate", "label": "⚔️ DEBATE"})
 
+            # dialogue_log accumulates each debater's speech so subsequent
+            # agents can directly respond — threaded multi-agent dialogue.
+            dialogue_log: list[dict] = []
+
             for agent in AGENTS:
                 if not is_running:
                     break
                 if agent["id"] == proposer["id"]:
                     continue
+
+                prior_debate = "\n".join(
+                    f"{entry['name']}: {entry['text']}"
+                    for entry in dialogue_log
+                )
+                debate_context = (
+                    f"Proposal by {proposer['name']}: {proposal_text}\n"
+                    f"What's being voted on: {event['proposed_change']['description']}\n"
+                    f"Your reaction earlier: {reactions.get(agent['id'], '')}"
+                )
+                if prior_debate:
+                    debate_context += f"\nOthers have argued:\n{prior_debate}"
+
                 text = await broadcast_stream(
                     agent,
-                    (
-                        f"Proposal by {proposer['name']}: {proposal_text}\n"
-                        f"What's being voted on: {event['proposed_change']['description']}\n"
-                        f"Your reaction earlier: {reactions.get(agent['id'], '')}"
-                    ),
-                    f"As {agent['name']}, argue FOR or AGAINST this proposal. 1-2 sentences.",
+                    debate_context,
+                    f"As {agent['name']}, respond to the debate above. 1-2 sentences.",
                     "debate",
                 )
+                dialogue_log.append({"name": agent["name"], "text": text})
+
                 if not await checked_sleep(0.3):
                     break
 
@@ -166,23 +190,37 @@ async def run_simulation():
             await broadcast("phase", {"phase": "voting", "label": "🗳️ VOTING"})
             await broadcast("vote_start", {"proposal": event["proposed_change"]["description"]})
 
+            # Summarise the full debate for voters who haven't seen all of it
+            debate_summary = "\n".join(
+                f"{entry['name']}: {entry['text']}" for entry in dialogue_log
+            ) if dialogue_log else ""
+
             votes: dict[str, str] = {}
             for agent in AGENTS:
                 if not is_running:
                     break
                 await broadcast("typing", {"agent_id": agent["id"]})
-                vote_text = await generate_response(
-                    agent,
-                    (
-                        f"Vote on: {event['proposed_change']['description']}\n"
-                        f"Proposed by {proposer['name']}: {proposal_text}\n"
-                        f"Your stance: {reactions.get(agent['id'], '')}"
-                    ),
-                    "Start your reply with YES or NO (all caps), then give one short reason."
+
+                # Structured vote context: debate + ideology anchor + memory
+                ideological_priming = get_ideological_priming(agent, event["proposed_change"])
+                vote_context_parts = [
+                    f"You are voting on: {event['proposed_change']['description']}",
+                    f"Proposed by {proposer['name']}: {proposal_text}",
+                    f"Your earlier reaction: {reactions.get(agent['id'], '')}",
+                ]
+                if debate_summary:
+                    vote_context_parts.append(f"The debate:\n{debate_summary}")
+                if memory_ctx:
+                    vote_context_parts.append(memory_ctx)
+                if ideological_priming:
+                    vote_context_parts.append(ideological_priming)
+                vote_context_parts.append(
+                    'Respond with JSON only: {"vote": "YES" or "NO", "reasoning": "one sentence"}'
                 )
-                # Parse vote robustly
-                upper = vote_text.strip().upper()
-                vote = "yes" if upper.startswith("YES") else "no"
+                vote_context = "\n".join(vote_context_parts)
+
+                result = await generate_vote(agent, vote_context)
+                vote = result["vote"]   # "yes" or "no"
                 votes[agent["id"]] = vote
 
                 await broadcast("vote_cast", {
@@ -190,7 +228,7 @@ async def run_simulation():
                     "name": agent["name"],
                     "color": agent["color"],
                     "vote": vote,
-                    "reason": vote_text,
+                    "reason": result["reasoning"],
                 })
                 if not await checked_sleep(0.4):
                     break
@@ -203,9 +241,21 @@ async def run_simulation():
             no_count = len(votes) - yes_count
             passed = yes_count > no_count
 
+            # Snapshot stats before mutation so record_round can compute deltas
+            stats_before = dict(town.stats)
+
             if passed:
                 town.apply_law(event["proposed_change"])
             town.update_stats(event, passed, event["proposed_change"])
+
+            # Commit this round to episodic memory
+            town.record_round(
+                round_num,
+                event["headline"],
+                event["proposed_change"]["description"],
+                passed,
+                stats_before,
+            )
 
             await broadcast("vote_result", {
                 "passed": passed,
@@ -221,7 +271,11 @@ async def run_simulation():
                 f"❌ REJECTED ({yes_count}–{no_count}): {event['proposed_change']['description']}"
             )
             await broadcast("news", {"text": result_headline, "icon": "🗳️"})
-            await broadcast("state", {"laws": town.laws, "stats": town.stats})
+            await broadcast("state", {
+                "laws": town.laws,
+                "stats": town.stats,
+                "crisis_counters": town.crisis_counters,
+            })
             await broadcast("phase", {"phase": "idle", "label": "⏳ NEXT ROUND..."})
 
             if not await checked_sleep(4):

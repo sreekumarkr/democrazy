@@ -1,5 +1,5 @@
 #!/bin/bash
-# TownMind — run script
+# Democrazy — run script
 # Usage:
 #   ./run.sh                         # uses gemma3
 #   OLLAMA_MODEL=llama3.2 ./run.sh   # use a different model
@@ -9,7 +9,7 @@ set -e
 cd "$(dirname "$0")"
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  TownMind — A Living Democracy"
+echo "  Democrazy — Of the agents. By the agents. For the agents."
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 # Install deps if needed
