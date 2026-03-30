@@ -1,4 +1,5 @@
 import random
+from collections import defaultdict
 
 INITIAL_LAWS = {
     "tax_rate": "medium",          # low / medium / high
@@ -131,10 +132,25 @@ EVENT_TEMPLATES = [
 
 
 class TownState:
+    MEMORY_DEPTH = 4
+
     def __init__(self):
         self.laws = dict(INITIAL_LAWS)
         self.stats = dict(INITIAL_STATS)
         self.last_event_id = None
+        self._memories: dict = defaultdict(list)
+
+    def record_round(self, agent_id: str, entry: str):
+        mem = self._memories[agent_id]
+        mem.append(entry)
+        if len(mem) > self.MEMORY_DEPTH:
+            mem.pop(0)
+
+    def get_memory_context(self, agent_id: str) -> str:
+        mem = self._memories[agent_id]
+        if not mem:
+            return ""
+        return "Your memory of recent rounds:\n" + "\n".join(f"- {e}" for e in mem)
 
     def generate_event(self) -> dict:
         eligible = [e for e in EVENT_TEMPLATES if e["condition"](self.stats) and e["weight"](self.stats) > 0]
