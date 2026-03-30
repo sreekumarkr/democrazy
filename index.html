@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TownMind — A Living Democracy</title>
+<title>Democrazy — Of the agents. By the agents. For the agents.</title>
 <style>
 /* ─── RESET & BASE ───────────────────────────────── */
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
@@ -616,8 +616,8 @@ html, body {
   <!-- ═══ HEADER ═══════════════════════════════════ -->
   <div id="header">
     <div class="logo">
-      <div class="logo-title">TOWNMIND</div>
-      <div class="logo-sub">A Living Democracy</div>
+      <div class="logo-title">DEMOCRAZY</div>
+      <div class="logo-sub">Of the agents. By the agents. For the agents.</div>
     </div>
 
     <div id="phase-display">
@@ -645,7 +645,7 @@ html, body {
       <div id="news-list">
         <div class="news-item">
           <span class="news-icon">🏛️</span>
-          <span>TownMind is ready. Press <strong>Start</strong> to begin.</span>
+          <span>Democrazy is ready. Press <strong>Start</strong> to begin.</span>
         </div>
       </div>
     </div>
@@ -697,6 +697,7 @@ let roundNum = 0;
 let currentVotes = {};
 let prevLaws = {};
 let es = null; // EventSource
+let activeStreamTextEl = null; // <div class="msg-text"> being streamed into
 
 // ═══════════════════════════════════════════════════════════════
 // BOOT
@@ -796,6 +797,24 @@ function dispatch(d) {
       stopTypingAll();
       setSpeaking(d.agent_id);
       addMsg(d.agent_id, d.name, d.color, d.text, phaseTag(d.phase));
+      break;
+
+    case 'speech_start':
+      stopTypingAll();
+      setSpeaking(d.agent_id);
+      activeStreamTextEl = addStreamMsg(d.agent_id, d.name, d.color, phaseTag(d.phase));
+      break;
+
+    case 'speech_token':
+      if (activeStreamTextEl) {
+        activeStreamTextEl.textContent += d.token;
+        const s = document.getElementById('messages');
+        s.scrollTop = s.scrollHeight;
+      }
+      break;
+
+    case 'speech_end':
+      activeStreamTextEl = null;
       break;
 
     case 'proposal':
@@ -929,6 +948,27 @@ const MAX_MSGS = 120;
 function agentEmoji(id) {
   const a = agents.find(x => x.id === id);
   return a ? a.emoji : '🏛️';
+}
+
+function addStreamMsg(agentId, name, color, tag) {
+  const stream = document.getElementById('messages');
+  const el = document.createElement('div');
+  el.className = 'msg';
+  el.style.setProperty('--mc', color);
+  el.innerHTML = `
+    <div class="msg-em">${agentEmoji(agentId)}</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-name">${esc(name)}</span>
+        ${tag ? `<span class="msg-tag">${esc(tag)}</span>` : ''}
+      </div>
+      <div class="msg-text"></div>
+    </div>
+  `;
+  stream.appendChild(el);
+  while (stream.children.length > MAX_MSGS) stream.removeChild(stream.firstChild);
+  stream.scrollTop = stream.scrollHeight;
+  return el.querySelector('.msg-text');
 }
 
 function addMsg(agentId, name, color, text, tag) {

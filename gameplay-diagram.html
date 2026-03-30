@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Democrazy — How the Game Works</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0d0f1a;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    padding: 40px 32px;
+  }
+
+  /* ── Header ─────────────────────────────────────────────────── */
+  .header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+  .header h1 {
+    font-size: 2.4rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #a78bfa, #ec4899, #f59e0b);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -0.5px;
+  }
+  .header p {
+    color: #94a3b8;
+    margin-top: 8px;
+    font-size: 1rem;
+  }
+
+  /* ── Grid layout ─────────────────────────────────────────────── */
+  .layout {
+    display: grid;
+    grid-template-columns: 220px 1fr 240px;
+    gap: 24px;
+    max-width: 1100px;
+    margin: 0 auto;
+    align-items: start;
+  }
+
+  /* ── Cards ──────────────────────────────────────────────────── */
+  .card {
+    background: #161929;
+    border: 1px solid #2d3452;
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .card-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 16px;
+  }
+
+  /* ── Citizens panel (left) ───────────────────────────────────── */
+  .citizens { display: flex; flex-direction: column; gap: 10px; }
+
+  .citizen {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #1e2235;
+    border-radius: 12px;
+    padding: 10px 12px;
+    border: 1px solid #2d3452;
+    transition: border-color 0.2s;
+  }
+  .citizen:hover { border-color: #4f46e5; }
+
+  .citizen-emoji {
+    font-size: 1.5rem;
+    width: 36px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .citizen-name {
+    font-weight: 700;
+    font-size: 0.85rem;
+  }
+  .citizen-role {
+    font-size: 0.7rem;
+    color: #64748b;
+    margin-top: 2px;
+  }
+  .citizen-trait {
+    font-size: 0.68rem;
+    color: #94a3b8;
+    margin-top: 4px;
+    line-height: 1.4;
+    font-style: italic;
+  }
+
+  .rosa   { border-left: 3px solid #e879f9; }
+  .frank  { border-left: 3px solid #60a5fa; }
+  .vera   { border-left: 3px solid #34d399; }
+  .dom    { border-left: 3px solid #f87171; }
+  .mia    { border-left: 3px solid #fbbf24; }
+
+  /* ── Round loop (center) ─────────────────────────────────────── */
+  .loop-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+
+  .loop-title {
+    text-align: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 20px;
+  }
+
+  .phases {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+
+  .phase-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    position: relative;
+  }
+
+  /* The vertical connector line */
+  .connector {
+    width: 40px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+  .connector-line {
+    width: 2px;
+    background: linear-gradient(to bottom, #4f46e5, #7c3aed);
+    flex: 1;
+    min-height: 24px;
+  }
+  .connector-arrow {
+    color: #7c3aed;
+    font-size: 1rem;
+    line-height: 1;
+    margin: 2px 0;
+  }
+
+  /* Phase box */
+  .phase-box {
+    flex: 1;
+    background: #1a1e30;
+    border: 1px solid #2d3452;
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin: 6px 0;
+    position: relative;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .phase-box:hover {
+    border-color: #6366f1;
+    box-shadow: 0 0 24px rgba(99, 102, 241, 0.15);
+  }
+
+  .phase-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .phase-icon {
+    font-size: 1.3rem;
+    width: 32px;
+    text-align: center;
+  }
+  .phase-name {
+    font-weight: 800;
+    font-size: 0.95rem;
+    letter-spacing: 0.5px;
+  }
+  .phase-desc {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    line-height: 1.55;
+  }
+
+  /* Phase accent colors */
+  .phase-event   { border-left: 3px solid #f59e0b; }
+  .phase-react   { border-left: 3px solid #a78bfa; }
+  .phase-propose { border-left: 3px solid #38bdf8; }
+  .phase-debate  { border-left: 3px solid #f97316; }
+  .phase-vote    { border-left: 3px solid #34d399; }
+  .phase-outcome { border-left: 3px solid #ec4899; }
+
+  .phase-event   .phase-name { color: #fcd34d; }
+  .phase-react   .phase-name { color: #c4b5fd; }
+  .phase-propose .phase-name { color: #7dd3fc; }
+  .phase-debate  .phase-name { color: #fdba74; }
+  .phase-vote    .phase-name { color: #6ee7b7; }
+  .phase-outcome .phase-name { color: #f9a8d4; }
+
+  /* Feature tags */
+  .tag {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 2px 7px;
+    border-radius: 20px;
+    margin-top: 7px;
+    margin-right: 4px;
+    text-transform: uppercase;
+  }
+  .tag-memory    { background: #1e1b4b; color: #818cf8; border: 1px solid #3730a3; }
+  .tag-ideology  { background: #1c1917; color: #d97706; border: 1px solid #78350f; }
+  .tag-threaded  { background: #0f1f2e; color: #38bdf8; border: 1px solid #0369a1; }
+  .tag-json      { background: #0d1f0d; color: #4ade80; border: 1px solid #166534; }
+  .tag-crisis    { background: #1f0d0d; color: #f87171; border: 1px solid #7f1d1d; }
+
+  /* Loop-back arrow */
+  .loop-back {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 10px 16px;
+    background: #12152a;
+    border: 1px dashed #374151;
+    border-radius: 10px;
+    color: #64748b;
+    font-size: 0.78rem;
+  }
+  .loop-back span { color: #6366f1; font-weight: 700; }
+
+  /* ── Right panel ─────────────────────────────────────────────── */
+  .right-panel { display: flex; flex-direction: column; gap: 16px; }
+
+  /* Stats */
+  .stat-list { display: flex; flex-direction: column; gap: 8px; }
+  .stat-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #1e2235;
+    border-radius: 10px;
+    padding: 8px 12px;
+  }
+  .stat-icon { font-size: 1.1rem; width: 24px; text-align: center; }
+  .stat-info { flex: 1; }
+  .stat-name { font-size: 0.8rem; font-weight: 700; }
+  .stat-note { font-size: 0.68rem; color: #64748b; margin-top: 1px; }
+  .stat-bar-bg { height: 4px; background: #2d3452; border-radius: 2px; margin-top: 5px; }
+  .stat-bar    { height: 4px; border-radius: 2px; }
+
+  .bar-crime   { background: linear-gradient(to right, #f87171, #ef4444); width: 48%; }
+  .bar-happy   { background: linear-gradient(to right, #34d399, #10b981); width: 50%; }
+  .bar-budget  { background: linear-gradient(to right, #60a5fa, #3b82f6); width: 52%; }
+  .bar-freedom { background: linear-gradient(to right, #a78bfa, #8b5cf6); width: 65%; }
+
+  /* Laws */
+  .law-list { display: flex; flex-direction: column; gap: 6px; }
+  .law-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: #94a3b8;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: #1e2235;
+  }
+  .law-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Crisis box */
+  .crisis-box {
+    background: #1a0f0f;
+    border: 1px solid #7f1d1d;
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .crisis-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: #fca5a5;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .crisis-desc {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    line-height: 1.6;
+  }
+  .crisis-stat {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    margin-top: 8px;
+    padding: 5px 8px;
+    background: #2d0f0f;
+    border-radius: 7px;
+    color: #fca5a5;
+  }
+
+  /* Memory box */
+  .memory-box {
+    background: #0f0f2e;
+    border: 1px solid #3730a3;
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .memory-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: #a5b4fc;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .memory-desc {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    line-height: 1.6;
+  }
+  .memory-example {
+    margin-top: 10px;
+    font-size: 0.7rem;
+    color: #818cf8;
+    font-style: italic;
+    background: #1a1a3e;
+    border-radius: 8px;
+    padding: 8px 10px;
+    line-height: 1.5;
+  }
+
+  /* ── Footer legend ───────────────────────────────────────────── */
+  .legend {
+    max-width: 1100px;
+    margin: 28px auto 0;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: #94a3b8;
+    background: #161929;
+    border: 1px solid #2d3452;
+    border-radius: 20px;
+    padding: 5px 12px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Democrazy</h1>
+  <p>Of the agents. By the agents. For the agents.</p>
+</div>
+
+<div class="layout">
+
+  <!-- ── LEFT: Citizens ─────────────────────────── -->
+  <div>
+    <div class="card-title" style="padding-left:4px">The Citizens</div>
+    <div class="citizens">
+
+      <div class="citizen rosa">
+        <div class="citizen-emoji">🌹</div>
+        <div>
+          <div class="citizen-name">Rosa</div>
+          <div class="citizen-role">The Idealist</div>
+          <div class="citizen-trait">Fights for equality &amp; community. Distrusts authority.</div>
+        </div>
+      </div>
+
+      <div class="citizen frank">
+        <div class="citizen-emoji">🔧</div>
+        <div>
+          <div class="citizen-name">Frank</div>
+          <div class="citizen-role">The Pragmatist</div>
+          <div class="citizen-trait">Only cares what works. Impatient with ideology.</div>
+        </div>
+      </div>
+
+      <div class="citizen vera">
+        <div class="citizen-emoji">⚖️</div>
+        <div>
+          <div class="citizen-name">Vera</div>
+          <div class="citizen-role">The Libertarian</div>
+          <div class="citizen-trait">Government is the problem. Freedom above all.</div>
+        </div>
+      </div>
+
+      <div class="citizen dom">
+        <div class="citizen-emoji">🛡️</div>
+        <div>
+          <div class="citizen-name">Dom</div>
+          <div class="citizen-role">The Authoritarian</div>
+          <div class="citizen-trait">Order first. Sees compromise as weakness.</div>
+        </div>
+      </div>
+
+      <div class="citizen mia">
+        <div class="citizen-emoji">💼</div>
+        <div>
+          <div class="citizen-name">Mia</div>
+          <div class="citizen-role">The Opportunist</div>
+          <div class="citizen-trait">Self-interest dressed up as pragmatism. Always calculating.</div>
+        </div>
+      </div>
+
+      <div style="margin-top:8px; font-size:0.7rem; color:#475569; line-height:1.6; padding: 0 4px;">
+        Each citizen has a distinct <strong style="color:#94a3b8">ideology</strong> that shapes how they vote — Vera will almost never support a curfew, Dom will almost always support one.
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── CENTER: Round loop ─────────────────────── -->
+  <div class="loop-wrap">
+    <div class="loop-title">One Round of Play</div>
+
+    <div class="phases">
+
+      <!-- EVENT -->
+      <div class="phase-row">
+        <div class="connector" style="justify-content:flex-end">
+          <div class="connector-line" style="background: linear-gradient(to bottom, #374151, #f59e0b); min-height:12px;"></div>
+        </div>
+        <div class="phase-box phase-event">
+          <div class="phase-header">
+            <div class="phase-icon">📰</div>
+            <div class="phase-name">Event Happens</div>
+          </div>
+          <div class="phase-desc">
+            Something goes wrong — or right — in town. A crime wave, a budget shortfall, a protest, a business boom. The event is triggered by whichever stat is most stressed right now.
+          </div>
+          <span class="tag tag-crisis">Crisis override if stat critical 3+ rounds</span>
+        </div>
+      </div>
+
+      <!-- REACTIONS -->
+      <div class="phase-row">
+        <div class="connector">
+          <div class="connector-line"></div>
+          <div class="connector-arrow">▼</div>
+          <div class="connector-line"></div>
+        </div>
+        <div class="phase-box phase-react">
+          <div class="phase-header">
+            <div class="phase-icon">💬</div>
+            <div class="phase-name">All 5 Citizens React</div>
+          </div>
+          <div class="phase-desc">
+            Every citizen reads the event and gives their instinctive take. Rosa sees injustice, Dom sees chaos, Vera sees government failure, Frank sees wasted resources, Mia sees opportunity.
+          </div>
+          <span class="tag tag-memory">Remembers last 3 rounds</span>
+        </div>
+      </div>
+
+      <!-- PROPOSAL -->
+      <div class="phase-row">
+        <div class="connector">
+          <div class="connector-line"></div>
+          <div class="connector-arrow">▼</div>
+          <div class="connector-line"></div>
+        </div>
+        <div class="phase-box phase-propose">
+          <div class="phase-header">
+            <div class="phase-icon">📜</div>
+            <div class="phase-name">One Citizen Proposes a Law</div>
+          </div>
+          <div class="phase-desc">
+            The citizen most likely to care about this issue makes a formal proposal — a specific law change. Dom proposes curfews during crime waves. Rosa proposes spending boosts during inequality crises.
+          </div>
+          <span class="tag tag-memory">Aware of past failed proposals</span>
+        </div>
+      </div>
+
+      <!-- DEBATE -->
+      <div class="phase-row">
+        <div class="connector">
+          <div class="connector-line"></div>
+          <div class="connector-arrow">▼</div>
+          <div class="connector-line"></div>
+        </div>
+        <div class="phase-box phase-debate">
+          <div class="phase-header">
+            <div class="phase-icon">⚔️</div>
+            <div class="phase-name">The Other 4 Debate</div>
+          </div>
+          <div class="phase-desc">
+            Citizens argue for or against the proposal — but crucially, each speaker can see and respond to what the previous speakers said. The 4th debater is entering a real conversation, not just stating a position.
+          </div>
+          <span class="tag tag-threaded">Threaded dialogue — each responds to prior speakers</span>
+        </div>
+      </div>
+
+      <!-- VOTE -->
+      <div class="phase-row">
+        <div class="connector">
+          <div class="connector-line"></div>
+          <div class="connector-arrow">▼</div>
+          <div class="connector-line"></div>
+        </div>
+        <div class="phase-box phase-vote">
+          <div class="phase-header">
+            <div class="phase-icon">🗳️</div>
+            <div class="phase-name">All 5 Vote — Majority Wins</div>
+          </div>
+          <div class="phase-desc">
+            Every citizen casts a YES or NO with a short reason. Their ideology anchors the vote — Vera almost never votes for government control, Dom almost never votes for less order — but the debate and real-world stats can still sway them.
+          </div>
+          <span class="tag tag-ideology">Ideology-anchored</span>
+          <span class="tag tag-json">Structured output</span>
+        </div>
+      </div>
+
+      <!-- OUTCOME -->
+      <div class="phase-row">
+        <div class="connector">
+          <div class="connector-line"></div>
+          <div class="connector-arrow">▼</div>
+          <div class="connector-line" style="background: linear-gradient(to bottom, #7c3aed, #374151); min-height:12px;"></div>
+        </div>
+        <div class="phase-box phase-outcome">
+          <div class="phase-header">
+            <div class="phase-icon">📊</div>
+            <div class="phase-name">Town Changes</div>
+          </div>
+          <div class="phase-desc">
+            If the vote passes, the law changes. Either way, the town's stats shift — shaped by all active laws, cross-stat interactions (suppression breeds crime, desperation breeds unrest), and some unpredictability.
+          </div>
+          <span class="tag tag-memory">Outcome stored in memory for next round</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Loop-back -->
+    <div class="loop-back">
+      ↩ <span>New round begins</span> — the next event is shaped by whichever stat is most stressed
+    </div>
+
+  </div>
+
+  <!-- ── RIGHT: Stats + Crisis + Memory ─────────── -->
+  <div class="right-panel">
+
+    <div class="card-title" style="padding-left:4px">Town Health</div>
+
+    <div class="stat-list">
+      <div class="stat-item">
+        <div class="stat-icon">🔫</div>
+        <div class="stat-info">
+          <div class="stat-name">Crime</div>
+          <div class="stat-note">Lower is better</div>
+          <div class="stat-bar-bg"><div class="stat-bar bar-crime"></div></div>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">😊</div>
+        <div class="stat-info">
+          <div class="stat-name">Happiness</div>
+          <div class="stat-note">Higher is better</div>
+          <div class="stat-bar-bg"><div class="stat-bar bar-happy"></div></div>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">💰</div>
+        <div class="stat-info">
+          <div class="stat-name">Budget</div>
+          <div class="stat-note">Higher is better</div>
+          <div class="stat-bar-bg"><div class="stat-bar bar-budget"></div></div>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">🕊️</div>
+        <div class="stat-info">
+          <div class="stat-name">Freedom</div>
+          <div class="stat-note">Higher is better</div>
+          <div class="stat-bar-bg"><div class="stat-bar bar-freedom"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-title" style="padding-left:4px; margin-top:8px">Active Laws</div>
+    <div class="law-list">
+      <div class="law-item"><div class="law-dot" style="background:#fcd34d"></div>Tax rate</div>
+      <div class="law-item"><div class="law-dot" style="background:#f87171"></div>Curfew</div>
+      <div class="law-item"><div class="law-dot" style="background:#60a5fa"></div>Police patrols</div>
+      <div class="law-item"><div class="law-dot" style="background:#34d399"></div>Free speech</div>
+      <div class="law-item"><div class="law-dot" style="background:#a78bfa"></div>Public spending</div>
+      <div class="law-item"><div class="law-dot" style="background:#fb923c"></div>Business regulation</div>
+    </div>
+
+    <div class="crisis-box">
+      <div class="crisis-title">🚨 Crisis Escalation</div>
+      <div class="crisis-desc">
+        If any stat stays in the danger zone for <strong style="color:#fca5a5">3 rounds in a row</strong>, the simulation overrides normal events and fires an emergency crisis — forcing citizens to confront the spiral before it's too late.
+      </div>
+      <div class="crisis-stat">🔫 Crime > 75 for 3 rounds → lawlessness crisis</div>
+      <div class="crisis-stat">💰 Budget &lt; 20 for 3 rounds → insolvency crisis</div>
+      <div class="crisis-stat">😊 Happiness &lt; 25 for 3 rounds → civil unrest</div>
+      <div class="crisis-stat">🕊️ Freedom &lt; 20 for 3 rounds → resistance rises</div>
+    </div>
+
+    <div class="memory-box">
+      <div class="memory-title">🧠 Agent Memory</div>
+      <div class="memory-desc">
+        Citizens remember the last 3 rounds — what happened, what was proposed, what passed, and how the stats changed.
+      </div>
+      <div class="memory-example">
+        "Last round we raised taxes and crime still went up. Why would more of the same work?"
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Legend ──────────────────────────────────── -->
+<div class="legend">
+  <div class="legend-item"><span class="tag tag-memory" style="margin:0">Memory</span> Citizens aware of past rounds</div>
+  <div class="legend-item"><span class="tag tag-ideology" style="margin:0">Ideology</span> Votes anchored to beliefs</div>
+  <div class="legend-item"><span class="tag tag-threaded" style="margin:0">Threaded</span> Debate builds on itself</div>
+  <div class="legend-item"><span class="tag tag-crisis" style="margin:0">Crisis</span> Sustained failure escalates</div>
+  <div class="legend-item"><span class="tag tag-json" style="margin:0">Structured</span> Votes as typed output</div>
+</div>
+
+</body>
+</html>
